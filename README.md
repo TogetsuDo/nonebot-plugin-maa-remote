@@ -1,86 +1,149 @@
-# nonebot-plugin-maa-remote
+<div align="center">
+  <a href="https://nonebot.dev/">
+    <img src="https://raw.githubusercontent.com/fllesser/nonebot-plugin-template/refs/heads/resource/.docs/NoneBotPlugin.svg" width="310" alt="NoneBot 插件">
+  </a>
+  <h1>✨ nonebot-plugin-maa-remote ✨</h1>
+  <p>通过 NoneBot2 和 OneBot V11 在 QQ 中向 MAA 下发远程任务，并接收执行结果。</p>
+  <p>
+    <a href="./LICENSE"><img src="https://img.shields.io/github/license/TogetsuDo/nonebot-plugin-maa-remote.svg" alt="AGPL-3.0-or-later"></a>
+    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10%2B-blue.svg" alt="Python 3.10+"></a>
+    <a href="https://github.com/astral-sh/uv"><img src="https://img.shields.io/badge/package%20manager-uv-black?style=flat-square&amp;logo=uv" alt="uv"></a>
+    <a href="https://github.com/astral-sh/ruff"><img src="https://img.shields.io/badge/code%20style-ruff-black?style=flat-square&amp;logo=ruff" alt="Ruff"></a>
+  </p>
+</div>
 
-通过 NoneBot2 和 OneBot V11 在 QQ 中向 MAA 下发远程任务，并把执行结果发回原会话。插件独立运行，不依赖 Pallas-Bot。
+## 📖 介绍
 
-本项目是基于 AGPL-3.0-or-later 许可的 `Pallas-Plugin-Maa` 改写的独立版本（修改日期：2026-12-13）。它不读取或迁移旧插件的数据。
+通过 QQ 远程控制运行中的 MAA，支持绑定多台设备、下发作战和基建等任务，并接收执行状态与截图。
 
-## 安装
+## 💿 安装
 
-在 NoneBot 项目根目录执行：
+在 NoneBot 项目根目录使用 NB-CLI 安装：
 
 ```bash
 nb plugin install nonebot-plugin-maa-remote
 ```
 
-也可以用项目的包管理器安装，然后在 `pyproject.toml` 的 `[tool.nonebot]` 中启用模块：
+也可以使用 pip 安装：
+
+```bash
+pip install nonebot-plugin-maa-remote
+```
+
+使用 pip 安装后，需要在 `pyproject.toml` 的 `[tool.nonebot]` 中启用插件：
 
 ```toml
 [tool.nonebot]
 plugins = ["nonebot_plugin_maa_remote"]
 ```
 
-需要 OneBot V11 适配器和 FastAPI 驱动；插件包会声明对应依赖。配置 `DRIVER=~fastapi`，并按 NoneBot 项目说明加载 OneBot V11 适配器。
+<details>
+<summary>从 Git 仓库安装</summary>
 
-## 配置 MAA
+```bash
+uv add "nonebot-plugin-maa-remote @ git+https://github.com/TogetsuDo/nonebot-plugin-maa-remote"
+```
 
-默认端点为 `/maa/getTask` 和 `/maa/reportStatus`。将 Bot 的 HTTP 服务通过 HTTPS 反向代理对外开放，并在 MAA「远程控制」中填写：
+安装后同样需要在 `pyproject.toml` 中启用插件。
 
-- 获取任务：`https://你的域名/maa/getTask`
-- 汇报任务：`https://你的域名/maa/reportStatus`
-- 用户标识符：绑定此设备的 QQ 号
-- 设备标识符：MAA 自动生成的设备标识符
+</details>
 
-MAA 远控接口没有身份认证或请求签名。`getTask` 会按请求中的 QQ 用户标识和设备 ID 查找已绑定设备；知道这两个值的人可以伪装设备轮询并取得待下发任务。`reportStatus` 会按任务 ID、用户标识和设备 ID 匹配任务；这些信息被获知后，来访者也可能伪造任务状态或结果。HTTPS 只保护传输过程，不验证请求者身份。优先将接口限制在 MAA 确实可访问的私网或 VPN；否则可在 MAA 能访问且兼容的前提下，使用高熵秘密路径并在反向代理配置访问控制。它们只能降低风险，不能替代身份认证，也不构成绝对安全保证。未绑定轮询使用有界内存缓存，不写数据库，但这不等于请求频率保护；公网仍建议在反向代理配置限流。两个端点都会在 JSON 解析前按实际流入字节数限额（无 `Content-Length` 也有效）：`getTask` 默认 64 KiB，`reportStatus` 默认 80 MiB。反向代理上限应不低于对应配置。应用限制按单请求计算、不限制并发；单个 ASGI 接收块到达应用前也可能已由服务端或代理缓冲，因此仍需配置代理硬上限及并发/速率限制。
+需要 OneBot V11 适配器和 FastAPI 驱动。插件声明了对应依赖；请在 NoneBot 配置中使用 `DRIVER=~fastapi`，并按 [NoneBot 文档](https://nonebot.dev/docs/)配置 OneBot V11 适配器。
+
+## ⚙️ 配置 MAA
+
+默认端点为 `/maa/getTask` 和 `/maa/reportStatus`。让 MAA 能访问 Bot 的 HTTP 服务，并在 MAA「远程控制」中填写对应地址、用户标识符和设备标识符：
+
+| MAA 配置 | 默认值 |
+| --- | --- |
+| 获取任务 | `https://你的域名/maa/getTask` |
+| 汇报任务 | `https://你的域名/maa/reportStatus` |
+| 用户标识符 | 绑定该设备的 QQ 号 |
+| 设备标识符 | MAA 自动生成的设备标识符 |
+
+### 安全说明
+
+> [!IMPORTANT]
+> MAA 远控接口没有身份认证或请求签名。知道 QQ 用户标识和设备 ID 的人可伪装 `getTask` 轮询并取得待下发任务；知道任务 ID、用户标识和设备 ID 的人也可能伪造 `reportStatus`。HTTPS 只保护传输，不验证请求者身份。
+
+优先通过 MAA 可访问的私网或 VPN 暴露接口；否则可在兼容前提下使用高熵秘密路径，并在反向代理配置访问控制。这些措施只能降低风险，不保证绝对安全。未绑定轮询的内存缓存不提供频率保护，公网还应配置反代限流。
+
+请求体会在 JSON 解析前按实际字节数限制（无 `Content-Length` 也有效）：`getTask` 默认 64 KiB，`reportStatus` 默认 80 MiB。该限制按单请求计算、不限制并发；ASGI 服务或代理可能预先缓冲数据，因此仍需配置反代硬上限、并发和速率限制。
+
+### 配置项
+
+以下配置可通过 NoneBot 配置提供。修改路由路径后需重启 NoneBot；持久化数据存放在 `nonebot-plugin-localstore` 的插件数据目录。
 
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |
-| `MAA_PUBLIC_BASE_URL` | 空 | 对外 HTTPS 基址；空时按 NoneBot host/port 推断，仅适合本机调试 |
+| `MAA_PUBLIC_BASE_URL` | 空 | 对外 HTTP(S) 基址；为空时按 NoneBot host/port 推断，默认仅适合本机调试 |
 | `MAA_GET_TASK_ENDPOINT` | 空 | 覆盖 MAA 获取任务完整 URL |
 | `MAA_REPORT_STATUS_ENDPOINT` | 空 | 覆盖 MAA 汇报状态完整 URL |
 | `MAA_GET_TASK_PATH` | `/maa/getTask` | 获取任务路由路径 |
-| `MAA_REPORT_STATUS_PATH` | `/maa/reportStatus` | 汇报状态路由路径 |
-| `MAA_GET_TASK_MAX_BODY_BYTES` | `65536` | `getTask` 最大请求体字节数 |
-| `MAA_REPORT_MAX_BODY_BYTES` | `83886080` | `reportStatus` 最大请求体字节数；截图较大时可调高 |
-| `MAA_ATTACH_SCREENSHOT` | `true` | 每次普通指令后自动追加截图任务 |
+| `MAA_REPORT_STATUS_PATH` | `/maa/reportStatus` | 汇报任务路由路径 |
+| `MAA_GET_TASK_MAX_BODY_BYTES` | `65536` | `getTask` 最大请求体字节数（64 KiB） |
+| `MAA_REPORT_MAX_BODY_BYTES` | `83886080` | `reportStatus` 最大请求体字节数（80 MiB）；截图较大时可调高 |
+| `MAA_ATTACH_SCREENSHOT` | `true` | 普通指令后自动追加截图任务 |
 | `MAA_SEEN_TTL_SECONDS` | `86400` | 设备最近轮询记录的有效秒数 |
 | `MAA_COMBAT_AUTO_PREPARE` | `true` | 作战前自动下发已保存的主关卡 |
 
-修改路由路径后需重启 NoneBot。持久化数据使用 `nonebot-plugin-localstore` 的插件数据目录。
+配置示例，放入 NoneBot 项目的 `.env` 配置文件，并将域名替换为自己的地址：
 
-## 命令
+```dotenv
+DRIVER=~fastapi
+MAA_PUBLIC_BASE_URL=https://bot.example.com
+MAA_GET_TASK_PATH=/maa/getTask
+MAA_REPORT_STATUS_PATH=/maa/reportStatus
+MAA_GET_TASK_MAX_BODY_BYTES=65536
+MAA_REPORT_MAX_BODY_BYTES=83886080
+MAA_ATTACH_SCREENSHOT=true
+MAA_SEEN_TTL_SECONDS=86400
+MAA_COMBAT_AUTO_PREPARE=true
+```
 
-绑定必须在私聊中进行；绑定者 QQ 号须与 MAA 用户标识符一致，且设备最近已向服务轮询。
+反向代理的请求体上限应不低于对应配置。若需支持更大的截图，应同时调高 `MAA_REPORT_MAX_BODY_BYTES` 和代理上限。
+
+## 💬 命令
+
+通过 `/maa` 使用插件命令。绑定者的 QQ 号必须与 MAA 用户标识符一致，且设备最近已向服务轮询；表中标注「仅私聊」的命令不能在群聊中使用。
 
 | 命令 | 说明 |
 | --- | --- |
-| `/maa bind <设备标识符> [别名]` | 私聊绑定设备 |
-| `/maa status` | 查看设备、轮询状态和未汇报任务 |
-| `/maa endpoint` | 显示 MAA 端点和配置提示 |
-| `/maa switch <设备、别名或至少 8 位 id 前缀>` | 切换当前设备 |
-| `/maa alias <设备或别名> [新别名]` | 设置别名；省略新别名则清除 |
-| `/maa clear [current]` | 清除尚未经 `getTask` 下发的任务；已下发任务保留到收到汇报 |
-| `/maa abandon <current|all>` | 私聊放弃当前设备或所有设备的本地滞留任务；不会停止 MAA 执行 |
-| `/maa notify retry` | 重新启动失败通知的自动重试（私聊） |
-| `/maa notify discard` | 永久删除已停止重试的通知及其结果（私聊） |
+| `/maa bind <设备标识符> [别名]`（仅私聊） | 绑定最近轮询过的设备 |
+| `/maa status` | 查看设备、轮询状态、未汇报任务及通知额度 |
+| `/maa endpoint`（仅私聊） | 显示 MAA 端点和配置提示 |
+| `/maa switch <设备、别名或至少 8 位 id 前缀>`（仅私聊） | 切换当前设备 |
+| `/maa alias <设备或别名> [新别名]`（仅私聊） | 设置别名；省略新别名则清除 |
+| `/maa clear [current]` | 清除尚未由 `getTask` 下发的任务；不带参数清除所有设备的未下发任务，`current` 限定当前设备 |
+| `/maa abandon <current\|all>`（仅私聊） | 放弃当前设备或所有设备的本地已下发任务；不会停止 MAA 执行 |
+| `/maa notify retry`（仅私聊） | 重新启动失败通知的自动重试 |
+| `/maa notify discard`（仅私聊） | 永久删除已停止重试的通知及其保留结果 |
 | `/maa farm`、`/maa wake`、`/maa combat` | 一键长草、唤醒、作战 |
 | `/maa recruit`、`/maa base`、`/maa mall`、`/maa rewards` | 公招、基建、信用商店、领取奖励 |
 | `/maa roguelike`、`/maa reclamation` | 自动肉鸽、生息演算 |
 | `/maa screenshot`、`/maa screenshot-now` | 排队截图、立即截图 |
-| `/maa stop`、`/maa heartbeat` | 停止当前任务、查询任务心跳 |
+| `/maa stop`、`/maa heartbeat` | 请求停止当前任务、查询任务心跳 |
 | `/maa gacha-once`、`/maa gacha-ten` | 公招单抽、十连 |
 | `/maa connect <地址>` | 修改 MAA 连接地址 |
 | `/maa stage <关卡...>` | 保存最多 4 个主关卡候选并下发第一个 |
-| `/maa task <type> [params]` | 按 MAA 协议 type 下发高级任务 |
+| `/maa task <type> [params]` | 按支持的 MAA 协议 type 下发高级任务 |
 
-支持 MAA 远控协议中的 `LinkStart`、子项任务、`Toolbox-*`、`Settings-ConnectAddress`、`Settings-Stage1`、`CaptureImage`、`CaptureImageNow`、`StopTask` 和 `HeartBeat`。旧协议输入别名 `LinkStart-Reclamation` 与 `Settings-ConnectionAddress` 会规范化为当前 type。
+高级任务支持 `LinkStart` 及其已支持子项、`Toolbox-GachaOnce`、`Toolbox-GachaTenTimes`、`Toolbox-Reclamation`、`Settings-ConnectAddress`、`Settings-Stage1`、`CaptureImage`、`CaptureImageNow`、`StopTask` 和 `HeartBeat`。旧协议输入别名 `LinkStart-Reclamation` 与 `Settings-ConnectionAddress` 会规范化为当前 type。
 
-绑定设备、设备别名、当前设备、关卡候选、待执行任务及待发送结果写入本地 SQLite。未绑定设备的轮询只存入进程内、最多 4096 项的短期缓存，不写数据库；Bot 重启后设备需重新轮询才能新绑定。每个 QQ 的未汇报任务与所有待处理通知（包括自动重试已停止的通知）合计最多 100 项；超限时整批拒绝。`getTask` 返回任务与记录“已下发”在同一事务内完成；重复轮询仍返回相同 ID，依协议由 MAA 去重。`/maa clear` 只删除尚未返回给 MAA 的任务。对长期没有 `reportStatus` 的已下发任务，可私聊 `/maa abandon current`（当前设备）或 `/maa abandon all` 删除本地等待记录；这不会取消 MAA 正在执行的任务，晚到的汇报将无法关联，操作不可恢复。升级时无法判断旧任务是否已下发，因此旧库中的未汇报任务会保守地视为已下发；迁移在同一事务内添加 `dispatched_at` 并回填，避免崩溃后留下未标记任务。
+## 📦 任务与通知
 
-汇报必须同时匹配任务 id、MAA 用户标识符和设备标识符；结果先写入 SQLite 再确认接收。通知最多自动尝试 8 次，之后标记为“自动重试已停止”，仍保留在待处理额度内；可私聊用 `/maa notify retry` 重启一个最多 8 次的周期，或用 `/maa notify discard` 永久删除当前保留的失败通知。每 QQ 最多保留最新的 100 条终态失败通知；超过上限时按最早创建时间淘汰旧记录，`/maa status` 显示累计淘汰数，淘汰的通知结果不可恢复。升级时若旧库已超过上限，也会按此规则清理并保留计数。删除或淘汰释放的 SQLite 页可供后续写入复用，但数据库文件不会自动缩小；此方案限制逻辑记录和截图数据，不承诺旧数据库文件立即减小。MAA 不保证重试失败的 `reportStatus`：任一端点超过请求体上限都会返回 413，可能导致任务滞留或结果丢失；`reportStatus` 超限后可用 `/maa abandon current` 或 `/maa abandon all` 放弃本地滞留关联，但不会停止 MAA 执行。若需支持更大的截图，调高 `MAA_REPORT_MAX_BODY_BYTES` 并同步调整代理上限。OneBot 发送已成功但 Bot 在清除 outbox 前崩溃，或发送确认丢失时，恢复重试可能产生重复通知；无法保证跨 SQLite 与 OneBot 的 exactly-once。
+- 设备、关卡、任务和通知保存在本地 SQLite；未绑定设备的轮询只进程内缓存（最多 4096 项），Bot 重启后需重新轮询才能绑定。
+- 每个 QQ 的未汇报任务与待处理通知合计最多 100 项，超限时整批拒绝。`getTask` 返回任务和标记已下发在同一事务完成；重复轮询返回相同 ID，由 MAA 去重。
+- `/maa clear` 只删除尚未下发的任务（默认所有设备，`current` 限当前设备）。已下发任务长期未汇报时，可私聊 `/maa abandon current|all` 清除本地等待记录。
+- 汇报须匹配任务 ID、用户标识和设备 ID；结果写入 SQLite 后才确认。通知自动重试最多 8 次，停止后仍占额度；私聊 `/maa notify retry` 可再启动一个最多 8 次的周期。
+- 每个 QQ 最多保留 100 条终态失败通知；超限淘汰最早记录，`/maa status` 显示累计数。启动时超额旧记录也会清理并计数。
+- 请求体超限会返回 413；MAA 不保证重试失败的 `reportStatus`，因此可能造成任务滞留或结果丢失。
+- OneBot 发送成功但 Bot 在清除 outbox 前崩溃，或发送确认丢失时，恢复重试可能产生重复通知；无法保证跨 SQLite 与 OneBot 的 exactly-once。
 
-新版本用 `/maa ...` 命令替代原有 Pallas 中文口令；不会迁移旧 Pallas 配置、绑定信息或内存队列。
+> [!WARNING]
+> `/maa abandon` 不会停止 MAA 正在执行的任务；晚到汇报无法关联，结果不可恢复。`/maa notify discard` 和自动淘汰也会永久删除失败通知结果。
 
-## 开发与验证
+## 🧪 开发
 
 ```bash
 uv sync --all-groups
@@ -90,4 +153,8 @@ uv run ruff format --check .
 uv build
 ```
 
-社区商店上架需先发布 PyPI 包并提供公开项目主页，再从 [NoneBot 插件商店](https://nonebot.dev/store/plugins) 提交插件信息申请。本地项目尚未创建远程仓库或发布版本。
+## 📄 来源与许可证
+
+本插件由牛牛的 [Pallas-Plugin-Maa](https://github.com/PallasBot/Plugin-Maa) 独立改写，遵循 AGPL-3.0-or-later 许可，完整许可文本见 [LICENSE](./LICENSE)。
+
+感谢 [MaaAssistantArknights](https://github.com/MaaAssistantArknights/MaaAssistantArknights) 项目及其贡献者提供 MAA 与远程控制功能。
