@@ -48,7 +48,7 @@ uv add "nonebot-plugin-maa-remote @ git+https://github.com/TogetsuDo/nonebot-plu
 
 </details>
 
-需要 OneBot V11 适配器和 FastAPI 驱动。插件声明了对应依赖；请在 NoneBot 配置中使用 `DRIVER=~fastapi`，并按 [NoneBot 文档](https://nonebot.dev/docs/)配置 OneBot V11 适配器。
+需要 OneBot V11 适配器和 FastAPI 服务端驱动。插件直接依赖 FastAPI，但不替宿主选择或安装 NoneBot 驱动扩展。请在宿主 NoneBot 项目安装 FastAPI 驱动（例如 `uv add "nonebot2[fastapi]"` 或 `pip install "nonebot2[fastapi]"`），配置 `DRIVER=~fastapi`（也可与其他驱动组合），并按 [NoneBot 文档](https://nonebot.dev/docs/)配置 OneBot V11 适配器。若宿主没有 FastAPI 应用，插件会记录警告并停用远控功能，不阻塞其他插件启动。
 
 ## ⚙️ 配置 MAA
 

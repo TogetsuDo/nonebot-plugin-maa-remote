@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import json
-from typing import Any, TypeVar
+from typing import TypeVar
 
-from fastapi import HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 
 from .config import Config
@@ -50,7 +50,7 @@ async def parse_limited_json(
         raise HTTPException(status_code=422, detail="Invalid JSON request body") from exc
 
 
-def mount_maa_http_routes(app: Any, config: Config) -> None:
+def mount_maa_http_routes(app: FastAPI, config: Config) -> None:
     get_path = normalize_http_path(config.maa_get_task_path)
     report_path = normalize_http_path(config.maa_report_status_path)
     if get_path == report_path:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+from fastapi import FastAPI
 from nonebot import get_app, get_driver, get_plugin_config, logger, on_command, require
 from nonebot.adapters import Message
 from nonebot.adapters.onebot.v11 import (
@@ -12,6 +13,7 @@ from nonebot.adapters.onebot.v11 import (
     MessageEvent,
     PrivateMessageEvent,
 )
+from nonebot.drivers import ASGIMixin
 from nonebot.params import CommandArg
 from nonebot.plugin import PluginMetadata
 
@@ -41,6 +43,8 @@ store = MaaStore(localstore.get_plugin_data_file("maa_remote.sqlite3"))
 http_api.plugin_config = config
 http_api.maa_store = store
 report_retry_task: asyncio.Task[None] | None = None
+maa_remote_ready = False
+DRIVER_REQUIRED = "MAA 远控需要 FastAPI 服务端驱动，请在宿主安装并配置 DRIVER=~fastapi。"
 
 __plugin_meta__ = PluginMetadata(
     name="MAA 远控",
@@ -299,6 +303,9 @@ async def handle_maa_command(
     event: MessageEvent,
     args: Message = CommandArg(),
 ) -> None:
+    if not maa_remote_ready:
+        await maa.finish(DRIVER_REQUIRED)
+        return
     parsed = parse_user_command(args.extract_plain_text())
     if parsed is None:
         await maa.finish(__plugin_meta__.usage)
@@ -329,27 +336,40 @@ async def handle_maa_command(
 
 @get_driver().on_startup
 async def start_maa_remote() -> None:
-    global report_retry_task
+    global maa_remote_ready, report_retry_task
+    if not isinstance(get_driver(), ASGIMixin):
+        logger.warning(DRIVER_REQUIRED)
+        return
+    app = get_app()
+    if not isinstance(app, FastAPI):
+        logger.warning(DRIVER_REQUIRED)
+        return
     evicted_reports = await store.initialize()
     if evicted_reports:
         logger.warning(
             "初始化时按终态记录上限淘汰了最早的 [{}] 条失败通知；账号累计数可通过 /maa status 查看",
             evicted_reports,
         )
-    mount_maa_http_routes(get_app(), config)
+    mount_maa_http_routes(app, config)
     report_retry_task = asyncio.create_task(
         http_api.retry_pending_reports(),
         name="maa-report-retry",
     )
+    maa_remote_ready = True
     logger.info("MAA remote routes are ready")
 
 
 @get_driver().on_shutdown
 async def stop_maa_remote() -> None:
+    global maa_remote_ready, report_retry_task
+    if not maa_remote_ready:
+        return
+    maa_remote_ready = False
     if report_retry_task is not None:
         report_retry_task.cancel()
         try:
             await report_retry_task
         except asyncio.CancelledError:
             pass
+        report_retry_task = None
     await store.close()
