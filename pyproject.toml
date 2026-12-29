@@ -1,6 +1,6 @@
 [project]
 name = "nonebot-plugin-maa-remote"
-version = "0.1.0"
+version = "0.1.1"
 description = "通过 OneBot V11 在 NoneBot 中远程控制 MAA。"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
